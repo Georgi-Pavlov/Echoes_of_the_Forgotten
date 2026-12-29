@@ -289,15 +289,22 @@ func get_reinforcement_repeat(stage: int) -> int:
 #                    targets there.
 #                    "disarm" - the hero can't make normal attacks for the
 #                    affliction's turns (2); skills still work;
+#                    "frostbite" - the hero can't move on their next turn and
+#                    deals half damage (rounded up) for two turns;
+#                    "corrosion" - the hero's armor becomes `armor` (-3) for
+#                    two turns, enemy turns included;
 #                    "mist_wall" - the column becomes a wall of mist that
 #                    blocks sight (no affliction): see battle.gd's
 #                    _vision_between().
+#   fog_color:       mist wall only, optional - colour of the fog the hero
+#                    sees through (default the pale grey-white).
 #   column_height:   optional, fraction of the screen height the hazard's
 #                    column FX stands (default 0.4; the mist wall is taller).
 #   sim_skip_chance: blind / mist wall zones, background sim only - chance an
 #                    invading rival skips its whole turn on each effect turn
 #                    (4, 8, ...).
 const ZONE_HAZARDS: Dictionary = {
+	"the_iron_abyss": {"interval": 4, "effect": "corrosion", "armor": -3.0, "sim_exposure_chance": 0.3, "flower": "seaweed", "text_color": Color(0.72, 0.74, 0.3, 1.0)},
 	"the_elderwild": {"interval": 4, "effect": "disarm", "sim_exposure_chance": 0.3, "flower": "bees", "column_height": 0.5, "text_color": Color(1.0, 0.8, 0.25, 1.0)},
 	"the_ironbound_isles": {"interval": 4, "effect": "disarm", "sim_exposure_chance": 0.3, "flower": "wave", "column_height": 0.5, "text_color": Color(1.0, 0.4, 0.38, 1.0)},
 	"drowned_empire": {"interval": 4, "effect": "blind", "sim_skip_chance": 0.3, "flower": "ink", "column_height": 0.55, "text_color": Color(0.4, 0.8, 0.78, 1.0)},
@@ -305,6 +312,9 @@ const ZONE_HAZARDS: Dictionary = {
 	"the_blackbloom": {"interval": 4, "miss_chance": 0.4, "sim_exposure_chance": 0.25, "flower": "lotus", "text_color": Color(0.78, 0.5, 1.0, 1.0)},
 	"the_verdant_scar": {"interval": 4, "miss_chance": 0.4, "sim_exposure_chance": 0.25, "flower": "bell", "text_color": Color(1.0, 0.45, 0.42, 1.0)},
 	"scorchlands": {"interval": 4, "effect": "blind", "sim_skip_chance": 0.3, "flower": "sand", "text_color": Color(0.95, 0.78, 0.45, 1.0)},
+	"frostspire": {"interval": 4, "effect": "frostbite", "sim_exposure_chance": 0.3, "flower": "snow", "text_color": Color(0.62, 0.86, 1.0, 1.0)},
+	"the_everfrost": {"interval": 4, "effect": "frostbite", "sim_exposure_chance": 0.3, "flower": "snow", "text_color": Color(0.62, 0.86, 1.0, 1.0)},
+	"the_last_horizon": {"interval": 4, "effect": "mist_wall", "sim_skip_chance": 0.2, "flower": "black_mist", "column_height": 0.55, "fog_color": Color(0.015, 0.01, 0.025, 1.0), "text_color": Color(0.7, 0.66, 0.8, 1.0)},
 }
 
 # What each hazard `effect` means for the rules shared by every hazard. A new
@@ -321,9 +331,11 @@ const ZONE_HAZARDS: Dictionary = {
 # A zone's ZONE_HAZARDS entry may override either key.
 #   turns:    how many of the hero's own turns the affliction lasts (default 1).
 const HAZARD_EFFECT_RULES: Dictionary = {
-	"poison": {"afflicts": true, "avoid": "cross", "turns": 1},
+	"poison": {"afflicts": true, "avoid": "cross", "turns": 2},
 	"blind": {"afflicts": true, "avoid": "cross", "turns": 1},
 	"disarm": {"afflicts": true, "avoid": "cross", "turns": 2},
+	"frostbite": {"afflicts": true, "avoid": "cross", "turns": 2},
+	"corrosion": {"afflicts": true, "avoid": "cross", "turns": 2},
 	"mist_wall": {"afflicts": false, "avoid": "end", "turns": 1},
 }
 
@@ -1237,6 +1249,21 @@ var zones: Dictionary = {
 				"background": "res://assets/zones/the_everfrost_frost_daughter.jpg",
 				"attack_effect": "frost_raven",
 				"attack_origin": Vector2(0.91, 0.28),
+				# Alternate look, chosen on the hero picker: only these keys
+				# differ, skills and stats are shared (see get_hero_skin()).
+				"arcana": {
+					"name": "Frost Daughter Arcana",
+					"image": "res://assets/heroes/Frost Daughter Arcana.png",
+					"background": "res://assets/zones/the_everfrost_frost_daughter_arcana.jpg",
+					# the crystal on her staff
+					"attack_origin": Vector2(0.83, 0.12),
+					# her dog, in battle only (see HeroPet.gd)
+					"pet": {
+						"image": "res://assets/heroes/Frost Daughter Arcana Dog.png",
+						"at": Vector2(0.66, 0.99),
+						"height": 0.32,
+					},
+				},
 				"range_type": "Range",
 				"main_stat": "Intelligence",
 				"damage_per_main_stat": 1.6,
@@ -2749,6 +2776,16 @@ func get_hero_by_id(hero_id: String) -> Dictionary:
 			if hero.get("id", "") == hero_id:
 				return hero
 	return {}
+
+
+## `hero` as it looks in `skin` ("arcana"): a copy with the skin's own
+## keys laid over it. Returns `hero` itself when it has no such skin.
+func get_hero_skin(hero: Dictionary, skin: String) -> Dictionary:
+	if not hero.has(skin):
+		return hero
+	var skinned: Dictionary = hero.duplicate()
+	skinned.merge(hero[skin], true)
+	return skinned
 
 
 # ------------------------------------------------------------------

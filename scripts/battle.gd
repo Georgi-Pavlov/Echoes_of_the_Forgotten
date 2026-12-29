@@ -1757,7 +1757,8 @@ func _ready() -> void:
 		print("ERROR: No recruited hero found - accept a hero in a zone first.")
 		return
 
-	_hero_static = GameManager.get_hero_by_id(_recruited["id"])
+	_hero_static = GameManager.get_hero_skin(
+		GameManager.get_hero_by_id(_recruited["id"]), _recruited.get("skin", ""))
 	_current_stage = PlayerManager.get_zone_start_stage(GameManager.selected_zone)
 
 	# Tutorial stages 2 and 3 are manufactured mid-run scenarios (see
@@ -1961,7 +1962,8 @@ func _hero_max_hp() -> float:
 ## active.
 func _hero_armor() -> float:
 	var stats: Dictionary = _recruited.get("stats", {})
-	return float(stats.get("armor", 0)) + _wildbond_bonus_armor + _woven_flesh_bonus_armor + _kindled_resolve_bonus_armor() - _player_armor_reduction
+	var armor: float = float(stats.get("armor", 0)) + _wildbond_bonus_armor + _woven_flesh_bonus_armor + _kindled_resolve_bonus_armor() - _player_armor_reduction
+	return _corroded_armor(armor) if _player_corroded() else armor
 
 
 ## Blood of the Wild's current level data ({} if not learned yet) - looked
@@ -2040,6 +2042,8 @@ func _load_hero_image() -> void:
 	var profile_id: String = ANIMATED_CREATURE_PROFILES.get(_hero_static.get("id", ""), "")
 	if profile_id != "":
 		CreatureAnimator.attach(hero_image, profile_id)
+	if _hero_static.has("pet"):
+		HeroPet.attach(hero_image, _hero_static["pet"], profile_id)
 
 
 ## Loads `image_path` into hero_image, scaled to a quarter of the
@@ -2068,6 +2072,7 @@ func _update_hero_position() -> void:
 	var animator := CreatureAnimator.of(hero_image)
 	if animator != null and not is_equal_approx(old_x, hero_image.position.x):
 		animator.play_move(old_x - hero_image.position.x)
+		HeroPet.stay(hero_image, old_x - hero_image.position.x)
 
 	var from_index: int = _last_hero_pos_index if _last_hero_pos_index >= 0 else _hero_pos_index
 	_last_hero_pos_index = _hero_pos_index
@@ -6029,7 +6034,7 @@ func _guard_attack_enemy_guard(guard: Dictionary, rival_guard: Dictionary) -> vo
 		animator.play_attack(float(guard.get("facing", 1)))
 	var boss: Dictionary = _get_hero_fight_boss()
 	var armor: float = _enemy_hero_effective_armor(boss) if not boss.is_empty() else 0.0
-	_deal_damage_to_enemy_guard(rival_guard, _apply_armor_reduction(_roll_hero_damage() * _guard_damage_pct, armor))
+	_deal_damage_to_enemy_guard(rival_guard, _apply_armor_reduction(_roll_hero_damage() * _guard_damage_pct, armor), false, false)
 
 
 ## One guard strikes `target`, an enemy in its own column: a freshly-rolled
@@ -10845,6 +10850,10 @@ func _hero_move(direction: int) -> void:
 		_show_message_over_hero("Rooted!")
 		return
 
+	if _player_frost_rooted():
+		_show_message_over_hero("Frozen in place!")
+		return
+
 	if _the_test_of_time_active:
 		return
 
@@ -12172,9 +12181,13 @@ func _deal_fixed_damage_to_enemy(target: Dictionary, amount: float, is_critical:
 	# spawned from the same zone template (mutating it would debuff
 	# every enemy of that type, not just this one).
 	var enemy_armor: float = float(target["static"].get("armor", 0)) + _enemy_hero_bonus_armor(target) - float(target.get("armor_reduction", 0.0))
+	if is_boss and _rival_corroded():
+		enemy_armor = _corroded_armor(enemy_armor)
 	var mitigated: float = _apply_armor_reduction(amount, enemy_armor)
 	if is_boss:
 		mitigated *= (1.0 - _enemy_blood_of_the_wild_damage_reduction_pct)
+	if is_hero_action and _player_frostbitten():
+		mitigated = ceilf(mitigated * 0.5)
 
 	if is_boss and _enemy_the_test_of_time_active:
 		# Full immunity, same as the player's own apply_damage() check -
@@ -12718,6 +12731,7 @@ func _advance_to_next_stage() -> void:
 	_cancel_targeting()
 	_hero_pos_index = 1
 	_update_hero_position()
+	HeroPet.snap(hero_image)
 	_reset_bear_to_hero_column()
 	_reset_guards_to_hero_column()
 
@@ -12805,6 +12819,7 @@ func _start_hero_fight(hero_static: Dictionary) -> void:
 	_cancel_targeting()
 	_hero_pos_index = 1
 	_update_hero_position()
+	HeroPet.snap(hero_image)
 	_reset_bear_to_hero_column()
 	_reset_guards_to_hero_column()
 
@@ -13197,6 +13212,7 @@ func _hazard_reset() -> void:
 	_player_poison_exposed = false
 	_player_poisoned = false
 	_player_afflict_left = 0
+	_player_corrosion_lingers = false
 	_rival_poison_exposed = false
 	_rival_poisoned = false
 	_rival_afflict_left = 0
@@ -13347,6 +13363,10 @@ func _hazard_afflicted_text() -> String:
 			return "Blinded!"
 		"disarm":
 			return "Disarmed!"
+		"frostbite":
+			return "Frost bite!"
+		"corrosion":
+			return "Corroded!"
 	return "Poisoned!"
 
 
@@ -13357,6 +13377,66 @@ func _player_disarmed() -> bool:
 
 func _rival_disarmed() -> bool:
 	return _rival_poisoned and _hazard_effect() == "disarm"
+
+
+## Frost bite (Frostspire): for the two afflicted turns the hero's attacks and
+## skills deal half damage (rounded up; damage-over-time ticks are not
+## touched), and on the first of them the hero can't move.
+func _player_frostbitten() -> bool:
+	return _player_poisoned and _hazard_effect() == "frostbite"
+
+
+func _rival_frostbitten() -> bool:
+	return _rival_poisoned and _hazard_effect() == "frostbite"
+
+
+func _player_frost_rooted() -> bool:
+	return _player_frostbitten() and _player_afflict_left >= _frostbite_turns()
+
+
+func _rival_frost_rooted() -> bool:
+	return _rival_frostbitten() and _rival_afflict_left >= _frostbite_turns()
+
+
+func _frostbite_turns() -> int:
+	return int(GameManager.get_hazard_rule(GameManager.selected_zone, "turns"))
+
+
+## A frostbitten rival's skill: its direct damage numbers cut in half. Damage
+## rolled from its attack is halved in _roll_enemy_hero_damage() instead, and
+## damage-over-time ("dot_damage", "damage_per_turn") is left alone.
+func _frostbitten_level_data(skill_id: String, level_data: Dictionary) -> Dictionary:
+	if not _rival_frostbitten():
+		return level_data
+	var keys: Array = ["damage", "base_damage", "bonus_per_column", "main_damage",
+		"splash_damage", "cast_damage", "shatter_damage", "initial_damage", "aoe_damage"]
+	# Elsewhere "bonus_damage" is a buff added into the (already halved) roll.
+	if skill_id == "touch_of_the_first_cold":
+		keys.append("bonus_damage")
+	var halved: Dictionary = level_data.duplicate()
+	for key in keys:
+		if halved.has(key):
+			halved[key] = ceili(float(halved[key]) * 0.5)
+	return halved
+
+
+## Corrosion (The Iron Abyss): the hero's armor becomes this zone's `armor`
+## (never raising an armor that is already lower) for two turns. It has to
+## last through the enemies' turns, and the player's count is taken down before
+## they act, so _player_corrosion_lingers carries it across (see _end_turn()).
+var _player_corrosion_lingers: bool = false
+
+
+func _player_corroded() -> bool:
+	return _hazard_effect() == "corrosion" and (_player_poisoned or _player_corrosion_lingers)
+
+
+func _rival_corroded() -> bool:
+	return _rival_poisoned and _hazard_effect() == "corrosion"
+
+
+func _corroded_armor(armor: float) -> float:
+	return minf(armor, float(GameManager.get_zone_hazard(GameManager.selected_zone).get("armor", -3.0)))
 
 
 ## Rolls the poison miss for one of the hero's attacks/skills that targets an
@@ -13483,7 +13563,8 @@ func _refresh_mist_vision() -> void:
 		_mist_fx.name = "MistVisionFX"
 		add_child(_mist_fx)
 		move_child(_mist_fx, enemies_layer.get_index() + 1)
-		_mist_fx.setup(get_viewport_rect().size)
+		var hazard: Dictionary = GameManager.get_zone_hazard(GameManager.selected_zone)
+		_mist_fx.setup(get_viewport_rect().size, hazard.get("fog_color", Color(0.82, 0.86, 0.9, 1.0)))
 	var unit: float = _grid_unit()
 	var wall_x: float = _index_to_x(_hazard_column)
 	var big := 4000.0
@@ -13515,9 +13596,17 @@ func _refresh_poison_icon() -> void:
 		var style := StyleBoxFlat.new()
 		var blind: bool = _hazard_effect() == "blind"
 		var disarm: bool = _hazard_effect() == "disarm"
+		var frostbite: bool = _hazard_effect() == "frostbite"
+		var corrosion: bool = _hazard_effect() == "corrosion"
 		style.bg_color = Color(0.32, 0.22, 0.08, 1.0) if blind else (Color(0.26, 0.06, 0.07, 1.0) if disarm else Color(0.1, 0.3, 0.14, 1.0))
 		style.set_border_width_all(2)
 		style.border_color = Color(0.95, 0.78, 0.45, 1.0) if blind else (Color(0.9, 0.22, 0.2, 1.0) if disarm else Color(0.55, 0.95, 0.5, 1.0))
+		if frostbite:
+			style.bg_color = Color(0.07, 0.17, 0.3, 1.0)
+			style.border_color = Color(0.62, 0.86, 1.0, 1.0)
+		if corrosion:
+			style.bg_color = Color(0.17, 0.16, 0.06, 1.0)
+			style.border_color = Color(0.68, 0.66, 0.26, 1.0)
 		style.set_corner_radius_all(15)
 		_poison_status_icon.add_theme_stylebox_override("panel", style)
 		var drop := Control.new()
@@ -13538,11 +13627,42 @@ func _refresh_poison_icon() -> void:
 			)
 		elif disarm:
 			_connect_broken_sword(drop)
+		elif frostbite:
+			_connect_snowflake(drop)
+		elif corrosion:
+			_connect_corroded_shield(drop)
 		else:
 			_connect_poison_drop(drop)
 		_poison_status_icon.add_child(drop)
 		$BarsBox/HPRow/StatusIconRow.add_child(_poison_status_icon)
 	_set_status_icon_visible(_poison_status_icon, _player_poisoned)
+
+
+## A shield eaten through with holes on the corrosion badge.
+func _connect_corroded_shield(icon: Control) -> void:
+	icon.draw.connect(func() -> void:
+		var metal := Color(0.72, 0.7, 0.34, 1.0)
+		var hole := Color(0.17, 0.16, 0.06, 1.0)
+		icon.draw_colored_polygon(PackedVector2Array([Vector2(7, 6), Vector2(23, 6),
+				Vector2(22, 17), Vector2(15, 25), Vector2(8, 17)]), metal)
+		icon.draw_circle(Vector2(12, 11), 2.6, hole)
+		icon.draw_circle(Vector2(18.5, 16), 2.0, hole)
+		icon.draw_circle(Vector2(22, 8), 2.8, hole)
+		icon.draw_circle(Vector2(13, 19), 1.3, hole)
+	)
+
+
+## A six-armed snowflake on the frost bite badge.
+func _connect_snowflake(icon: Control) -> void:
+	icon.draw.connect(func() -> void:
+		var ice := Color(0.86, 0.95, 1.0, 1.0)
+		var center := Vector2(15.0, 15.0)
+		for i in 6:
+			var dir := Vector2.from_angle(TAU * float(i) / 6.0 - PI * 0.5)
+			icon.draw_line(center, center + dir * 10.0, ice, 1.8, true)
+			for side in [-1.0, 1.0]:
+				icon.draw_line(center + dir * 6.0, center + dir * 6.0 + dir.rotated(side * PI / 4.0) * 3.5, ice, 1.4, true)
+	)
 
 
 ## A red broken sword on the disarmed badge: hilt and crossguard at the
@@ -13636,6 +13756,7 @@ func _end_turn() -> void:
 	_cancel_targeting()
 	# The poison lasts until the end of the player's turn; the mist stays up
 	# through the enemies' turn and is gone once they are done.
+	_player_corrosion_lingers = _player_poisoned and _hazard_effect() == "corrosion"
 	_player_afflict_left = maxi(0, _player_afflict_left - 1)
 	_player_poisoned = _player_afflict_left > 0
 	_refresh_poison_icon()
@@ -13644,8 +13765,12 @@ func _end_turn() -> void:
 	_guards_turn()
 	_enemy_guards_turn()
 	_enemy_turn()
+	HeroPet.catch_up(hero_image)
 	_rival_afflict_left = maxi(0, _rival_afflict_left - 1)
 	_rival_poisoned = _rival_afflict_left > 0
+	# A rival's hit still in flight lands later and needs the armor too.
+	if not _rival_fx_in_flight:
+		_player_corrosion_lingers = false
 	_hazard_end_mist()
 
 	if _recruited.get("current_hp", 0) <= 0:
@@ -13857,7 +13982,7 @@ func _player_can_act() -> bool:
 	# Already picking a target - mid-action, not stuck.
 	if _targeting_mode:
 		return true
-	if _player_root_turns_left <= 0 and not _is_column_enemy_frostbound_rupture_blocked(_hero_pos_index):
+	if _player_root_turns_left <= 0 and not _player_frost_rooted() and not _is_column_enemy_frostbound_rupture_blocked(_hero_pos_index):
 		return true
 	if _player_attack_can_reach():
 		return true
@@ -14256,7 +14381,7 @@ func _enemy_hero_turn(enemy: Dictionary) -> void:
 	# uses in _enemy_turn() - so a 1-turn root/silence actually blocks
 	# the one turn it's meant to, instead of expiring before it's ever
 	# consulted (see _tick_enemy_turn_start_effects()'s own comment).
-	var rooted: bool = _is_enemy_rooted(enemy) or _is_column_frostbound_rupture_blocked(enemy["pos_index"])
+	var rooted: bool = _is_enemy_rooted(enemy) or _is_column_frostbound_rupture_blocked(enemy["pos_index"]) or _rival_frost_rooted()
 	if enemy.get("root_turns_left", 0) > 0:
 		enemy["root_turns_left"] -= 1
 	var silenced: bool = _is_enemy_silenced(enemy)
@@ -14558,7 +14683,8 @@ func _roll_enemy_hero_damage(enemy: Dictionary, extra_bonus: float = 0.0) -> flo
 	if moonbound_might_bonus_pct > 0.0:
 		total += total * moonbound_might_bonus_pct
 
-	return maxf(0.0, total - _hollowing_damage_cut(enemy))
+	var dealt: float = maxf(0.0, total - _hollowing_damage_cut(enemy))
+	return ceilf(dealt * 0.5) if _rival_frostbitten() else dealt
 
 
 ## The rival's current max hp: base + Beast of the Elderwild's bonus hp
@@ -15209,7 +15335,7 @@ func _cast_enemy_skill(enemy: Dictionary, skill_id: String) -> void:
 		skill_id = "whisper_of_the_veil"
 	var skill: Dictionary = _find_enemy_skill(skill_id)
 	var level: int = PlayerManager.get_npc_skill_level(_enemy_hero_id, skill_id)
-	var level_data: Dictionary = GameManager.get_skill_level_data(skill, level)
+	var level_data: Dictionary = _frostbitten_level_data(skill_id, GameManager.get_skill_level_data(skill, level))
 	_enemy_skill_cooldowns[skill_id] = int(level_data.get("cooldown", 0))
 	_enemy_current_mana -= float(level_data.get("mana_cost", 0))
 	var cast_log: Dictionary = _play_log_state()
@@ -17123,7 +17249,7 @@ func _tick_enemy_guards_the_hollow_cold() -> void:
 		guard["the_hollow_cold_dot_turns_left"] -= 1
 		var dot: float = float(guard.get("the_hollow_cold_dot_damage", 0))
 		if dot > 0.0:
-			_deal_damage_to_enemy_guard(guard, _apply_armor_reduction(dot, armor))
+			_deal_damage_to_enemy_guard(guard, _apply_armor_reduction(dot, armor), false, false)
 
 
 ## Ticks The Hollow Cold's DoT on the player's own guards - called from
@@ -18682,7 +18808,9 @@ func _end_enemy_imperial_guard() -> void:
 ## guards or a melee Attack strike one, and from every player AoE that
 ## sweeps over one. The guard flinches, unless a projectile is still
 ## flying toward it (see _deferred_hit_node).
-func _deal_damage_to_enemy_guard(guard: Dictionary, amount: float, is_critical: bool = false) -> void:
+func _deal_damage_to_enemy_guard(guard: Dictionary, amount: float, is_critical: bool = false, is_hero_action: bool = true) -> void:
+	if is_hero_action and _player_frostbitten():
+		amount = ceilf(amount * 0.5)
 	guard["current_hp"] = float(guard.get("current_hp", 0.0)) - amount
 	var node: Variant = guard.get("node")
 	if is_instance_valid(node):
@@ -18718,7 +18846,8 @@ func _kill_enemy_guard(guard: Dictionary) -> void:
 ## own defense stat, so it mitigates exactly as if the boss had taken
 ## the hit itself.
 func _enemy_hero_effective_armor(boss: Dictionary) -> float:
-	return float(boss["static"].get("armor", 0)) + _enemy_hero_bonus_armor(boss) - float(boss.get("armor_reduction", 0.0))
+	var armor: float = float(boss["static"].get("armor", 0)) + _enemy_hero_bonus_armor(boss) - float(boss.get("armor_reduction", 0.0))
+	return _corroded_armor(armor) if _rival_corroded() else armor
 
 
 ## Any player AoE skill that damages the boss over an area should ALSO

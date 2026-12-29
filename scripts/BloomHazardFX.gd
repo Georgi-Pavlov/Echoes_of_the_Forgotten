@@ -6,6 +6,9 @@ extends Control
 ##   "bell"  - The Verdant Scar's blood red bell flower and red mist.
 ##   "sand"  - The Scorchlands' small dust cloud (the hint) that becomes a
 ##             sandstorm filling the column.
+##   "snow"  - Frostspire's frost bite: the same cloud and storm in snow.
+##   "black_mist" - The Last Horizon's mist wall, in black.
+##   "seaweed" - The Iron Abyss's seaweed, which releases a green-brown mist.
 ## Three stages:
 ##   show_hint()  - the flower rises out of the ground as a bud
 ##                  (visual only, nothing happens yet).
@@ -41,6 +44,21 @@ const STYLES := {
 		"mist": Color(0.82, 0.6, 0.3, 1.0),
 		"core": Color(0.97, 0.86, 0.6, 1.0),
 		"puff": Color(0.93, 0.76, 0.46, 1.0),
+	},
+	"snow": {
+		"mist": Color(0.66, 0.78, 0.92, 1.0),
+		"core": Color(1.0, 1.0, 1.0, 1.0),
+		"puff": Color(0.9, 0.95, 1.0, 1.0),
+	},
+	"black_mist": {
+		"mist": Color(0.02, 0.015, 0.035, 1.0),
+		"core": Color(0.3, 0.26, 0.4, 1.0),
+		"puff": Color(0.09, 0.07, 0.13, 1.0),
+	},
+	"seaweed": {
+		"mist": Color(0.34, 0.38, 0.12, 1.0),
+		"core": Color(0.62, 0.66, 0.24, 1.0),
+		"puff": Color(0.46, 0.32, 0.13, 1.0),
 	},
 	"mist": {
 		"mist": Color(0.78, 0.83, 0.88, 1.0),
@@ -141,7 +159,7 @@ func bloom() -> void:
 		tween.tween_property(self, "_mist", 1.0, 1.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tween.tween_property(self, "_fade", 0.0, 0.5)
 		return
-	if _style == "mist":
+	if _style == "mist" or _style == "black_mist":
 		# The gathered mist shoots up into a wall: fast at first, then settling.
 		tween.tween_property(self, "_mist", 1.0, 0.7).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 		return
@@ -180,13 +198,13 @@ func _draw() -> void:
 		if _rise > 0.0 and _fade > 0.0:
 			_draw_octopus(Vector2(size.x * 0.5 + sin(_time * 1.3) * size.x * 0.02 * _mist, octopus_y))
 		return
-	if _style == "mist":
+	if _style == "mist" or _style == "black_mist":
 		if _rise > 0.0:
 			_draw_gathering_mist()
 		if _mist > 0.0:
 			_draw_mist_wall()
 		return
-	if _style == "sand":
+	if _style == "sand" or _style == "snow":
 		if _rise > 0.0:
 			_draw_dust_cloud()
 		if _mist > 0.0:
@@ -195,7 +213,9 @@ func _draw() -> void:
 	if _mist > 0.0:
 		_draw_mist()
 	if _rise > 0.0:
-		if _style == "bell":
+		if _style == "seaweed":
+			_draw_seaweed()
+		elif _style == "bell":
 			_draw_bell()
 		else:
 			_draw_lotus()
@@ -238,11 +258,33 @@ func _draw_sandstorm() -> void:
 		var radius: float = size.x * puff["r"] * 1.15
 		draw_circle(Vector2(cx, cy), radius, Color(_mist_color.r, _mist_color.g, _mist_color.b, 0.26 * _mist))
 		draw_circle(Vector2(cx, cy), radius * 0.6, Color(_puff_color.r, _puff_color.g, _puff_color.b, 0.2 * _mist))
+	if _style == "snow":
+		_draw_snowfall()
+		return
 	for grain in _grains:
 		var gx: float = fposmod(grain["x"] + _time * grain["speed"] * 0.35, 1.0) * (size.x + 20.0) - 10.0
 		var gy: float = size.y * grain["y"] + sin(_time * 3.0 + grain["phase"]) * size.y * 0.02
 		var length: float = size.x * grain["len"]
 		draw_line(Vector2(gx, gy), Vector2(gx + length, gy - length * 0.18), Color(_core_color.r, _core_color.g, _core_color.b, 0.6 * _mist), 1.6, true)
+
+
+## The snowstorm's flakes: the sand grains' seeds, but falling and drifting on
+## the wind, the bigger ones drawn as six-armed crystals.
+func _draw_snowfall() -> void:
+	for i in _grains.size() * 2:
+		var grain: Dictionary = _grains[i % _grains.size()]
+		var shift: float = 0.0 if i < _grains.size() else 0.47
+		var fall: float = fposmod(grain["y"] + shift + _time * grain["speed"] * 0.22, 1.0)
+		var gx: float = fposmod(grain["x"] + shift * 0.7 + _time * grain["speed"] * 0.08, 1.0) * size.x + sin(_time * 1.8 + grain["phase"]) * size.x * 0.06
+		var at := Vector2(gx, fall * size.y)
+		var radius: float = 1.2 + grain["len"] * 12.0
+		var color := Color(_core_color.r, _core_color.g, _core_color.b, 0.9 * _mist)
+		if radius < 3.4:
+			draw_circle(at, radius, color)
+			continue
+		for arm in 3:
+			var reach := Vector2.from_angle(_time * 0.8 + grain["phase"] + PI * float(arm) / 3.0) * radius * 1.4
+			draw_line(at - reach, at + reach, color, 1.3, true)
 
 
 ## The hint: small waves wash toward the screen along the floor of the
@@ -632,6 +674,39 @@ func _draw_mist() -> void:
 		var radius: float = size.x * puff["r"]
 		draw_circle(Vector2(cx, cy), radius, Color(_mist_color.r, _mist_color.g, _mist_color.b, 0.2 * _mist))
 		draw_circle(Vector2(cx, cy), radius * 0.6, Color(_puff_color.r, _puff_color.g, _puff_color.b, 0.15 * _mist))
+
+
+## A clump of seaweed swaying up from the floor: wavy, tapering fronds with
+## small leaves. Once it releases the mist it stretches and glows with spores.
+func _draw_seaweed() -> void:
+	var fronds := 7
+	var segments := 12
+	for i in fronds:
+		var f: float = float(i) / float(fronds - 1)
+		var phase: float = float(i) * 1.9
+		var height: float = size.x * (0.4 + 0.32 * sin(f * PI) + 0.08 * sin(phase * 2.0) + 0.12 * _open) * _rise
+		var root_x: float = size.x * (0.3 + 0.4 * f)
+		var lean: float = (f - 0.5) * size.x * 0.34
+		var color: Color = Color(0.2, 0.27, 0.08).lerp(Color(0.36, 0.27, 0.09), fposmod(float(i) * 0.43, 1.0))
+		var previous := Vector2(root_x, size.y - 3.0)
+		for s in range(1, segments + 1):
+			var t: float = float(s) / float(segments)
+			var sway: float = sin(_time * 1.5 + phase + t * 4.5) * size.x * 0.06 * t
+			var point := Vector2(root_x + lean * t + sway, size.y - 3.0 - height * t)
+			var width: float = lerpf(size.x * 0.06, 1.5, t)
+			draw_line(previous, point, color, width, true)
+			draw_circle(point, width * 0.5, color)
+			if s % 3 == 0 and s < segments:
+				var side: float = 1.0 if (s / 3 + i) % 2 == 0 else -1.0
+				var tip := point + Vector2(side * size.x * 0.08, -size.x * 0.055)
+				draw_colored_polygon(PackedVector2Array([point, point.lerp(tip, 0.5) + Vector2(0, -3.0), tip, point.lerp(tip, 0.5) + Vector2(0, 3.0)]), color.lightened(0.14))
+			previous = point
+	# Spores rising off the clump once it lets the mist out.
+	for i in 10:
+		var phase2: float = float(i) * 2.3
+		var life: float = fposmod(_time * 0.4 + phase2, 1.0)
+		var at := Vector2(size.x * (0.2 + 0.6 * fposmod(phase2 * 0.37, 1.0)) + sin(_time * 1.7 + phase2) * size.x * 0.05, size.y - size.x * 0.2 - life * size.y * 0.7)
+		draw_circle(at, 2.0, Color(_core_color.r, _core_color.g, _core_color.b, (1.0 - life) * 0.8 * _mist))
 
 
 ## A lotus in the same violet as the mist. As a bud the three petal

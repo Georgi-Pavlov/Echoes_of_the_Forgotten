@@ -129,6 +129,7 @@ const FROSTSPIRE_HUNGER_BG := "res://assets/zones/frostspire_the_primordial_hung
 const FROSTSPIRE_FX := preload("res://scripts/FrostspireAtmosphere.gd")
 const EVERFROST_BG := "res://assets/zones/the_everfrost_frost_daughter.jpg"
 const EVERFROST_FX := preload("res://scripts/EverfrostAtmosphere.gd")
+const EVERFROST_ARCANA_BG := "res://assets/zones/the_everfrost_frost_daughter_arcana.jpg"
 const EVERFROST_SKARN_BG := "res://assets/zones/the_everfrost_skarn.jpg"
 const ROOTMOTHER_BG := "res://assets/zones/the_verdant_scar_the_rootmother.jpg"
 const CINDER_BG := "res://assets/zones/the_verdant_scar_cinder.jpg"
@@ -268,7 +269,7 @@ func _ready() -> void:
 ## Called by zone.gd after it has set the background for the shown hero.
 func show_for_background(path: String) -> void:
 	_clear()
-	if _background == null or not path in [IRON_ABYSS_BG, ELDERWILD_BG, MORVAIN_BG, IRONBOUND_BG, FROSTSPIRE_BG, FROSTSPIRE_HUNGER_BG, EVERFROST_BG, EVERFROST_SKARN_BG, ROOTMOTHER_BG, CINDER_BG, SCORCHLANDS_BG, LUNARA_BG, SOLARA_BG, LAST_EMPRESS_BG, DREADLURE_BG, LAST_HORIZON_BG, UNKNOWN_BG]:
+	if _background == null or not path in [IRON_ABYSS_BG, ELDERWILD_BG, MORVAIN_BG, IRONBOUND_BG, FROSTSPIRE_BG, FROSTSPIRE_HUNGER_BG, EVERFROST_BG, EVERFROST_ARCANA_BG, EVERFROST_SKARN_BG, ROOTMOTHER_BG, CINDER_BG, SCORCHLANDS_BG, LUNARA_BG, SOLARA_BG, LAST_EMPRESS_BG, DREADLURE_BG, LAST_HORIZON_BG, UNKNOWN_BG]:
 		return
 	# Guards against a hero switch landing during the await below.
 	_build_id += 1
@@ -289,6 +290,8 @@ func show_for_background(path: String) -> void:
 		_build_frostspire("the_primordial_hunger")
 	elif path == EVERFROST_BG:
 		_build_everfrost("frost_daughter")
+	elif path == EVERFROST_ARCANA_BG:
+		_build_everfrost("frost_daughter_arcana")
 	elif path == UNKNOWN_BG:
 		_build_unknown()
 	elif path == EVERFROST_SKARN_BG:

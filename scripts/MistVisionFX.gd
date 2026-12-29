@@ -19,13 +19,14 @@ var _now: Dictionary = {}
 var _goal: Dictionary = {}
 
 
-func setup(view_size: Vector2) -> void:
+func setup(view_size: Vector2, fog_color: Color = Color(0.82, 0.86, 0.9, 1.0)) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	position = Vector2.ZERO
 	size = view_size
 	_material = ShaderMaterial.new()
 	_material.shader = SHADER
 	_material.set_shader_parameter("view_size", view_size)
+	_material.set_shader_parameter("fog_color", fog_color)
 	_rect = ColorRect.new()
 	_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_rect.material = _material

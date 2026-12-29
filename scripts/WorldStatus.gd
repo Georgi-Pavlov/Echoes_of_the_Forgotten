@@ -110,6 +110,8 @@ func _build_hero_row(hero: Dictionary, player_hero_id: String) -> Label:
 	label.add_theme_font_size_override("font_size", 14)
 
 	if hero_id != "" and hero_id == player_hero_id:
+		# The player's saved name, which follows the look they picked.
+		hero_name = str(PlayerManager.get_recruited_hero().get("name", hero_name))
 		label.text = "    %s (Level %d) - You - Echoes: %s" % [hero_name, PlayerManager.get_level(), GameManager.format_echoes(PlayerManager.get_echoes())]
 		label.add_theme_color_override("font_color", Color(0.4, 0.95, 0.4, 1))
 	elif PlayerManager.is_hero_defeated(hero_id):

@@ -328,7 +328,7 @@ func learn_skill(skill_id: String) -> void:
 ##   hero_xp=0
 ##   hero_current_hp=560
 ##   hero_current_mana=260
-func recruit_hero(hero: Dictionary, skill: Dictionary) -> void:
+func recruit_hero(hero: Dictionary, skill: Dictionary, skin: String = "") -> void:
 	if current_player == "":
 		print("ERROR: No current player set - can't save recruited hero.")
 		return
@@ -337,6 +337,7 @@ func recruit_hero(hero: Dictionary, skill: Dictionary) -> void:
 
 	data["hero"] = hero.get("id", "")
 	data["hero_name"] = hero.get("name", "")
+	data["hero_skin"] = skin
 
 	var stats: Dictionary = hero.get("stats", {})
 	for stat_key in stats.keys():
@@ -411,6 +412,7 @@ func get_recruited_hero() -> Dictionary:
 	return {
 		"id": data.get("hero", ""),
 		"name": data.get("hero_name", ""),
+		"skin": data.get("hero_skin", ""),
 		"skill_id": data.get("hero_skill_id", ""),
 		"skill_name": data.get("hero_skill_name", ""),
 		"xp": float(data.get("hero_xp", "0")),
@@ -1706,7 +1708,7 @@ func clear_recruited_hero() -> void:
 
 	for key in data.keys():
 		if key == "hero" or key == "hero_name" or key == "hero_xp" \
-		or key == "hero_current_hp" or key == "hero_current_mana" \
+		or key == "hero_current_hp" or key == "hero_current_mana" or key == "hero_skin" \
 		or key == "inventory" or key == "backpack" or key == "skill_points" or key == "defeated_heroes" \
 		or key == "echoes" or key == "echo_vortex_seen" \
 		or key == "rivals_killed" or key == "path_choice" or key == "pending_ending" \

@@ -130,6 +130,15 @@ offset_bottom = 285.0
 text = ">"
 theme_override_font_sizes/font_size = 28
 
+[node name="SkinButton" type="Button" parent="."]
+visible = false
+layout_mode = 0
+offset_left = 520.0
+offset_top = 10.0
+offset_right = 626.0
+offset_bottom = 50.0
+text = "Arcana"
+
 [node name="NoEchoLabel" type="Label" parent="."]
 visible = false
 layout_mode = 1

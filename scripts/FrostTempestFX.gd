@@ -33,6 +33,13 @@ const GLOW_SPOTS := [
 	{"uv": Vector2(0.622, 0.111), "r": 0.016},
 ]
 
+# The Arcana art has no sigil: its staff crystal lights up instead.
+const ARCANA_IMAGE := "res://assets/heroes/Frost Daughter Arcana.png"
+const ARCANA_GLOW_SPOTS := [
+	{"uv": Vector2(0.83, 0.135), "r": 0.03},
+	{"uv": Vector2(0.85, 0.045), "r": 0.018},
+]
+
 const SNOW := Color(0.94, 0.97, 1.0)
 const ICE := Color(0.62, 0.84, 1.0)
 const DEEP := Color(0.35, 0.55, 0.9)
@@ -234,7 +241,8 @@ func _draw_glow() -> void:
 		return
 	var size := _target.size
 	var lift := Vector2(0.0, -_lift())
-	for g in GLOW_SPOTS:
+	var arcana := _target.texture != null and _target.texture.resource_path == ARCANA_IMAGE
+	for g in (ARCANA_GLOW_SPOTS if arcana else GLOW_SPOTS):
 		var uv: Vector2 = g.uv
 		if _target.flip_h:
 			uv.x = 1.0 - uv.x

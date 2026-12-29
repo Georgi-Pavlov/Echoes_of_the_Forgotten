@@ -1242,6 +1242,11 @@ func _run_stage_fight(hero_id: String, hero_static: Dictionary, enemies: Array, 
 		afflict_left = maxi(0, afflict_left - 1)
 		poisoned = afflicted and hazard_effect == "poison"
 		var disarmed: bool = afflicted and hazard_effect == "disarm"
+		# Frost bite: half damage. (The sim has no columns, so the root of
+		# the first turn has nothing to stop.)
+		var frostbitten: bool = afflicted and hazard_effect == "frostbite"
+		# Corrosion: armor becomes the zone's `armor` for the enemies' hits.
+		var corroded: bool = afflicted and hazard_effect == "corrosion"
 		skip_turn = hazard_applies and (turn_index + 1) % hazard_interval == 0 and randf() < skip_chance
 		if hazard_applies and (turn_index + 1) % hazard_interval == 0 and randf() < float(hazard.get("sim_exposure_chance", 0.0)):
 			poison_exposed = true
@@ -1307,6 +1312,10 @@ func _run_stage_fight(hero_id: String, hero_static: Dictionary, enemies: Array, 
 		# --- Hero's turn: potion, skill, or basic attack - in that
 		# priority, one action per turn, same as the player. ---
 		var acted_with: String = ""
+		var hp_before_action: Array = []
+		if frostbitten:
+			for enemy in enemies:
+				hp_before_action.append(float(enemy.get("current_hp", 0)))
 		if state["kiss_the_wastes"]["active"]:
 			# Raze's ultimate channel: consumes this ENTIRE turn on an
 			# automatic shot instead of the normal potion/skill/attack
@@ -1416,6 +1425,13 @@ func _run_stage_fight(hero_id: String, hero_static: Dictionary, enemies: Array, 
 					if target.get("current_hp", 0) > 0:
 						target["root_turns_left"] = int(state["rootveil"]["root_turns"])
 					_end_npc_rootveil(state["rootveil"])
+
+		# Frost bite: give back half of whatever this action took off each
+		# enemy, so the hit lands for half (rounded up).
+		for i in hp_before_action.size():
+			var lost: float = hp_before_action[i] - float(enemies[i].get("current_hp", 0))
+			if lost > 0.0:
+				enemies[i]["current_hp"] = hp_before_action[i] - ceilf(lost * 0.5)
 
 		# Depthsveil/Rootveil only break from attacking or casting
 		# ANOTHER skill, never from a cast/recast of themselves and never
@@ -1554,6 +1570,8 @@ func _run_stage_fight(hero_id: String, hero_static: Dictionary, enemies: Array, 
 			# static to look its own level data up with) - see
 			# _npc_kindled_resolve_bonus_armor()'s own docstring.
 			var effective_armor: float = _npc_effective_armor(base_armor, state) + _npc_kindled_resolve_bonus_armor(hero_id, hero_static, state)
+			if corroded:
+				effective_armor = minf(effective_armor, float(hazard.get("armor", -3.0)))
 			var curse_target: Dictionary = state["the_hunger_calls"].get("target_ref", {})
 			var curse_active: bool = not curse_target.is_empty() and int(curse_target.get("stun_turns_left", 0)) > 0
 			var curse_multiplier: float = 1.0 + float(state["the_hunger_calls"].get("bonus_damage_pct", 0.0))

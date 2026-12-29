@@ -12,6 +12,7 @@ extends Control
 @onready var prev_hero_button: Button = $PrevHeroButton
 @onready var next_hero_button: Button = $NextHeroButton
 @onready var no_echo_label: Label = $NoEchoLabel
+@onready var skin_button: Button = $SkinButton
 
 @onready var stats_grid: GridContainer = $StatsPanel/StatsMargin/StatsGrid
 @onready var skill_buttons_container: HBoxContainer = $SkillsPanel/SkillsMargin/SkillButtons
@@ -32,6 +33,9 @@ extends Control
 ## at the centre, the "no Echo" message.
 const EMPTY_ZONE_BACKGROUND := "res://assets/zones/empty_zone.jpg"
 const NO_ECHO_FADE_TIME := 1.5
+
+## The only player the Arcana look is unlocked for (exact spelling).
+const ARCANA_OWNER := "FluffyButOP"
 
 const ULTIMATE_FIRST_SKILL_ERROR := "You can't start with your ultimate - pick it after recruiting, once you've earned skill points."
 
@@ -61,6 +65,8 @@ var _zone_data: Dictionary = {}
 var _heroes: Array = []
 var _current_hero_index: int = 0
 var _current_hero: Dictionary = {}
+# Whether the Arcana look is switched on, for heroes that have one.
+var _arcana: bool = false
 
 # The skill shown in the description popup, not yet confirmed with OK.
 var _pending_skill: Dictionary = {}
@@ -80,6 +86,7 @@ func _ready() -> void:
 	next_hero_button.pressed.connect(_on_next_hero_pressed)
 	skill_ok_button.pressed.connect(_on_skill_ok_pressed)
 	skill_close_button.pressed.connect(_on_skill_close_pressed)
+	skin_button.pressed.connect(_on_skin_button_pressed)
 
 	_default_skill_error_text = skill_error_label.text
 
@@ -128,6 +135,7 @@ func _ready() -> void:
 			hero_main_stat.text = ""
 			prev_hero_button.visible = false
 			next_hero_button.visible = false
+			skin_button.visible = false
 			description_label.text = "Your hero has fallen. Choose \"New Game\" from the main menu to start again."
 		return
 
@@ -194,6 +202,7 @@ func _show_empty_zone() -> void:
 	hero_main_stat.text = ""
 	prev_hero_button.visible = false
 	next_hero_button.visible = false
+	skin_button.visible = false
 	$StatsPanel.visible = false
 	$SkillsPanel.visible = false
 	skill_error_label.visible = false
@@ -214,7 +223,8 @@ func _show_hero(index: int) -> void:
 	_current_hero_index = wrapi(index, 0, _heroes.size())
 	_current_hero = _heroes[_current_hero_index]
 
-	hero_name_label.text = _current_hero.get("name", "")
+	skin_button.visible = _current_hero.has("arcana") and PlayerManager.current_player == ARCANA_OWNER
+	_show_look()
 	hero_name_label.add_theme_font_size_override("font_size", 36)
 	hero_range_type.text = _current_hero.get("range_type", "")
 	hero_range_type.add_theme_font_size_override("font_size", 18)
@@ -228,18 +238,6 @@ func _show_hero(index: int) -> void:
 	hero_main_stat.offset_left = hero_range_type.offset_left + hero_range_type.get_minimum_size().x + 12.0
 	hero_main_stat.offset_right = hero_main_stat.offset_left + main_stat_width
 
-	# Background now comes from the hero first (so heroes sharing a zone,
-	# like The Last Empress and Dreadlure, can each show their own art), falling
-	# back to the zone's own background only if the hero has none set.
-	var background_path: String = _current_hero.get("background", "")
-	if background_path == "":
-		background_path = _zone_data.get("background", "")
-	if background_path != "" and ResourceLoader.exists(background_path):
-		background.texture = load(background_path)
-	# Hero-specific ambient effects (see ZoneAtmosphere.gd) - rebuilt
-	# per hero, since each one's art has its own features to animate.
-	atmosphere.show_for_background(background_path)
-
 	# Switching hero clears any in-progress skill choice - it belonged
 	# to the previous hero's skill list, not this one's.
 	_pending_skill = {}
@@ -250,6 +248,36 @@ func _show_hero(index: int) -> void:
 
 	_populate_stats()
 	_populate_skill_buttons()
+
+
+## The hero as currently dressed - the skin only swaps the name and art.
+func _skinned_hero() -> Dictionary:
+	return GameManager.get_hero_skin(_current_hero, "arcana" if _arcana else "")
+
+
+## Name and background of the shown hero in the chosen look. Leaves the
+## stats and any skill choice alone.
+func _show_look() -> void:
+	var hero: Dictionary = _skinned_hero()
+	hero_name_label.text = hero.get("name", "")
+	skin_button.text = "Standard" if _arcana else "Arcana"
+
+	# Background now comes from the hero first (so heroes sharing a zone,
+	# like The Last Empress and Dreadlure, can each show their own art), falling
+	# back to the zone's own background only if the hero has none set.
+	var background_path: String = hero.get("background", "")
+	if background_path == "":
+		background_path = _zone_data.get("background", "")
+	if background_path != "" and ResourceLoader.exists(background_path):
+		background.texture = load(background_path)
+	# Hero-specific ambient effects (see ZoneAtmosphere.gd) - rebuilt
+	# per hero, since each one's art has its own features to animate.
+	atmosphere.show_for_background(background_path)
+
+
+func _on_skin_button_pressed() -> void:
+	_arcana = not _arcana
+	_show_look()
 
 
 func _on_prev_hero_pressed() -> void:
@@ -419,8 +447,9 @@ func _on_accept_button_pressed() -> void:
 		skill_error_label.visible = true
 		return
 
-	PlayerManager.recruit_hero(_current_hero, _selected_skill)
-	print("Recruited: ", _current_hero.get("name", ""), " with ", _selected_skill.get("name", ""))
+	var skin: String = "arcana" if _arcana and _current_hero.has("arcana") else ""
+	PlayerManager.recruit_hero(_skinned_hero(), _selected_skill, skin)
+	print("Recruited: ", _skinned_hero().get("name", ""), " with ", _selected_skill.get("name", ""))
 	# The dream sequence plays once, right after the hero is locked in, then
 	# hands over to the hero's home zone battle. The tutorial skips it.
 	if TutorialManager.is_active:

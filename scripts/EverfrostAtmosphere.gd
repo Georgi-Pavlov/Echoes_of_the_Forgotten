@@ -49,6 +49,8 @@ func build(_atm: Control, background: TextureRect, hero: String = "frost_daughte
 	_offset = (background.size - _img_size * _scale) * 0.5
 	if hero == "skarn":
 		_build_skarn()
+	elif hero == "frost_daughter_arcana":
+		_build_arcana()
 	else:
 		_build_frost_daughter()
 	_build_valley()
@@ -234,9 +236,32 @@ func _build_frost_daughter() -> void:
 		s.position = _px(FD_SIGIL_RECT.get_center()) - size / 2.0
 		_root.add_child(s)
 
+	_build_hand_magic(FD_HAND, FD_HAND_AREA)
+
+	# --- frost on the axe: faint glimmer, glints, falling ice flakes ---
+	_build_frost_glints(FD_AXE, FD_AXE_AREA)
+	var flakes := _particles_in(FD_ICICLES[0], FD_ICICLES[1])
+	flakes.texture = _dot()
+	flakes.amount = 7
+	flakes.lifetime = 1.4
+	flakes.preprocess = 1.4
+	flakes.lifetime_randomness = 0.5
+	flakes.direction = Vector2(0, 1)
+	flakes.spread = 10.0
+	flakes.gravity = Vector2(0, 70) * _scale
+	flakes.initial_velocity_min = 0.0
+	flakes.initial_velocity_max = 8.0 * _scale
+	flakes.scale_amount_min = 0.12 * _scale
+	flakes.scale_amount_max = 0.25 * _scale
+	flakes.color_ramp = _ramp([0.0, 0.1, 0.7, 1.0], [
+		Color(0.85, 0.95, 1.0, 0.0), Color(0.85, 0.95, 1.0, 0.95), Color(0.85, 0.95, 1.0, 0.7), Color(0.85, 0.95, 1.0, 0.0)])
+
+
+
+func _build_hand_magic(centre: Vector2, area: Array) -> void:
 	# --- ice magic in her hand: pulsing glow + drifting frost motes ---
-	_pulse(_glow(FD_HAND, 105.0, _radial(Color(0.7, 0.9, 1.0, 0.6), Color(0.5, 0.8, 1.0, 0.0), 0.2), 0.0), 0.3, 0.85, 2.6)
-	var motes := _particles_in(FD_HAND_AREA[0], FD_HAND_AREA[1])
+	_pulse(_glow(centre, 105.0, _radial(Color(0.7, 0.9, 1.0, 0.6), Color(0.5, 0.8, 1.0, 0.0), 0.2), 0.0), 0.3, 0.85, 2.6)
+	var motes := _particles_in(area[0], area[1])
 	motes.texture = _sparkle()
 	motes.material = _additive()
 	motes.amount = 14
@@ -255,9 +280,11 @@ func _build_frost_daughter() -> void:
 	motes.scale_amount_curve = _twinkle_curve()
 	motes.color = Color(0.8, 0.93, 1.0, 0.9)
 
-	# --- frost on the axe: faint glimmer, glints, falling ice flakes ---
-	_pulse(_glow(FD_AXE, 80.0, _radial(Color(0.65, 0.88, 1.0, 0.45), Color(0.5, 0.8, 1.0, 0.0), 0.2), 0.0), 0.2, 0.55, 3.4)
-	var glints := _particles_in(FD_AXE_AREA[0], FD_AXE_AREA[1])
+
+func _build_frost_glints(centre: Vector2, area: Array) -> void:
+	# --- faint glimmer and glints ---
+	_pulse(_glow(centre, 80.0, _radial(Color(0.65, 0.88, 1.0, 0.45), Color(0.5, 0.8, 1.0, 0.0), 0.2), 0.0), 0.2, 0.55, 3.4)
+	var glints := _particles_in(area[0], area[1])
 	glints.texture = _sparkle()
 	glints.material = _additive()
 	glints.amount = 5
@@ -271,22 +298,21 @@ func _build_frost_daughter() -> void:
 	glints.scale_amount_max = 0.9 * _scale
 	glints.scale_amount_curve = _twinkle_curve()
 	glints.color = Color(0.85, 0.95, 1.0, 0.95)
-	var flakes := _particles_in(FD_ICICLES[0], FD_ICICLES[1])
-	flakes.texture = _dot()
-	flakes.amount = 7
-	flakes.lifetime = 1.4
-	flakes.preprocess = 1.4
-	flakes.lifetime_randomness = 0.5
-	flakes.direction = Vector2(0, 1)
-	flakes.spread = 10.0
-	flakes.gravity = Vector2(0, 70) * _scale
-	flakes.initial_velocity_min = 0.0
-	flakes.initial_velocity_max = 8.0 * _scale
-	flakes.scale_amount_min = 0.12 * _scale
-	flakes.scale_amount_max = 0.25 * _scale
-	flakes.color_ramp = _ramp([0.0, 0.1, 0.7, 1.0], [
-		Color(0.85, 0.95, 1.0, 0.0), Color(0.85, 0.95, 1.0, 0.95), Color(0.85, 0.95, 1.0, 0.7), Color(0.85, 0.95, 1.0, 0.0)])
 
+
+# --- Frost Daughter Arcana (the_everfrost_frost_daughter_arcana.jpg) ------
+
+const FDA_HAND := Vector2(690, 175)                   # the magic over her raised hand
+const FDA_HAND_AREA := [Vector2(585, 75), Vector2(745, 250)]
+const FDA_STAFF := Vector2(190, 130)                  # the crystal on her staff
+const FDA_STAFF_AREA := [Vector2(120, 40), Vector2(260, 210)]
+
+
+## The same kind of magic as her usual art: a pulsing, mote-shedding hand,
+## with the staff's crystal glimmering where the axe was.
+func _build_arcana() -> void:
+	_build_hand_magic(FDA_HAND, FDA_HAND_AREA)
+	_build_frost_glints(FDA_STAFF, FDA_STAFF_AREA)
 
 
 # --- the valley (right side, the same in both heroes' art) --------------
